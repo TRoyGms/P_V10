@@ -13,7 +13,6 @@ import { getAlumnosPorGrupo } from '../services/userService';
 import { sincronizarGrupo, sincronizarUsuario } from '../services/syncService';
 
 const Dashboard = () => {
-  // --- ESTADOS ---
   const [listas, setListas] = useState({
     programas: [],
     cuatrimestres: [],
@@ -22,9 +21,8 @@ const Dashboard = () => {
 
   const [selectedPrograma, setSelectedPrograma] = useState('');
   const [selectedCuatrimestre, setSelectedCuatrimestre] = useState('');
-  const [selectedMateria, setSelectedMateria] = useState(''); // Esto es el Grupo ID
+  const [selectedMateria, setSelectedMateria] = useState('');
 
-  // Listas filtradas para los dropdowns
   const [filteredCuatris, setFilteredCuatris] = useState([]);
   const [filteredGrupos, setFilteredGrupos] = useState([]);
 
@@ -35,26 +33,28 @@ const Dashboard = () => {
   useEffect(() => {
     const cargarDatosIniciales = async () => {
       try {
-        // Hacemos las peticiones en paralelo
         const [progData, cuatriData, grupoData] = await Promise.all([
           getProgramas(),
           getCuatrimestres(),
           getGrupos()
         ]);
 
+        // 🔥 FIX 1 — Normalizar A/B/C para que no se repitan
+        const gruposUnicos = Object.values(
+          grupoData.reduce((acc, g) => {
+            const name = g.nombre || g.Nombre || g.nombre_grupo;
+            if (!acc[name]) acc[name] = g;
+            return acc;
+          }, {})
+        );
+
         setListas({
           programas: progData.map(p => ({ 
             id: p.ID, 
             label: p.nombre || p.Nombre || p.nombre_corto || "Sin Nombre"
           })),
-          cuatrimestres: cuatriData, 
-          grupos: Object.values(
-            grupoData.reduce((acc, g) => {
-              const name = g.nombre || g.Nombre || g.nombre_grupo;
-              if (!acc[name]) acc[name] = g; // guarda solo el primero con ese nombre
-              return acc;
-            }, {})
-          )
+          cuatrimestres: cuatriData,
+          grupos: gruposUnicos
         });
 
       } catch (error) {
@@ -65,11 +65,9 @@ const Dashboard = () => {
     cargarDatosIniciales();
   }, []);
 
-  // --- 2. FILTRADO: Cuando cambia Programa -> Actualizar Cuatrimestres ---
+  // --- 2. FILTRADO: Programa → Cuatris ---
   useEffect(() => {
     if (selectedPrograma) {
-      // Filtramos cuatrimestres que pertenezcan a este programa
-      // NOTA: Revisa si tu API devuelve 'programa_estudio_id' o 'ProgramaEstudioID' (Go suele usar Mayúsculas)
       const filtrados = listas.cuatrimestres.filter(c => 
         c.ProgramaEstudioID === parseInt(selectedPrograma) || c.programa_estudio_id === parseInt(selectedPrograma)
       );
@@ -78,69 +76,58 @@ const Dashboard = () => {
         id: c.ID, 
         label: c.nombre || c.Nombre || "Cuatrimestre sin nombre" 
       })));
-      setSelectedCuatrimestre(''); // Reset selección hija
+
+      setSelectedCuatrimestre('');
       setFilteredGrupos([]);
     } else {
       setFilteredCuatris([]);
     }
   }, [selectedPrograma, listas.cuatrimestres]);
 
-  // --- 3. FILTRADO: Cuando cambia Cuatrimestre -> Actualizar Grupos ---
+  // --- 3. FILTRADO: Cuatri → Grupos ---
   useEffect(() => {
     if (selectedCuatrimestre) {
-        // Filtramos grupos que pertenezcan a una asignatura de este cuatrimestre
-        // Esto puede requerir lógica extra si el Grupo no tiene el ID del cuatri directo.
-        // Asumiremos por ahora que podemos filtrar o mostrar todos los grupos disponibles.
-        // Si tu objeto 'Grupo' tiene 'CuatrimestreID', úsalo aquí:
-        
-        /* Lógica ideal si tienes el dato:
-        const gruposDelCuatri = listas.grupos.filter(g => g.CuatrimestreID === parseInt(selectedCuatrimestre));
-        */
-       
-        // Lógica simple (mostrar todos los grupos disponibles si no hay relación directa en el JSON):
-        const gruposFormateados = listas.grupos.map(g => ({ 
-          id: g.ID, 
-          label: g.nombre || g.Nombre || g.nombre_grupo || "Grupo sin nombre"
-        }));
-        setFilteredGrupos(gruposFormateados);
-        
-        setSelectedMateria(''); // Reset selección hija
+      const gruposFormateados = listas.grupos.map(g => ({ 
+        id: g.ID, 
+        label: g.nombre || g.Nombre || g.nombre_grupo || "Grupo sin nombre"
+      }));
+      setFilteredGrupos(gruposFormateados);
+      setSelectedMateria('');
     } else {
-        setFilteredGrupos([]);
+      setFilteredGrupos([]);
     }
   }, [selectedCuatrimestre, listas.grupos]);
 
-  // --- 4. BUSCAR ALUMNOS (CONEXIÓN REAL) ---
+  // --- 4. BUSCAR ALUMNOS ---
   const handleBuscarAlumnos = async () => {
     if (!selectedMateria) return Swal.fire('Selecciona un grupo');
     
     setLoading(true);
     try {
       const data = await getAlumnosPorGrupo(selectedMateria);
-      
-      // Mapeamos la respuesta de Go a lo que espera la tabla
+
+      // 🔥 FIX 2 — Normalización robusta para evitar datos vacíos
       const alumnosFormateados = data.map(u => ({
-      id: u.ID || u.id,
-      matricula: u.Matricula || u.matricula || u.username || '',
-      nombre:
-        u.Nombre ||
-        u.nombre ||
-        u.first_name ||
-        u.nombre_completo ||
-        '',
-      apellido:
-        u.Apellido ||
-        u.apellido ||
-        u.last_name ||
-        '',
-      moodle_status: u.MoodleID || u.moodle_id ? 'synced' : 'pending'
-    }));
+        id: u.ID || u.id,
+        matricula: u.Matricula || u.matricula || u.username || '',
+        nombre:
+          u.Nombre ||
+          u.nombre ||
+          u.first_name ||
+          u.nombre_completo ||
+          '',
+        apellido:
+          u.Apellido ||
+          u.apellido ||
+          u.last_name ||
+          '',
+        moodle_status: u.MoodleID || u.moodle_id ? 'synced' : 'pending'
+      }));
 
       setAlumnos(alumnosFormateados);
       
-      if(alumnosFormateados.length === 0) {
+      if (alumnosFormateados.length === 0)
         Swal.fire('Info', 'Este grupo no tiene alumnos inscritos aún.', 'info');
-      }
 
     } catch (error) {
       console.error(error);
@@ -150,7 +137,7 @@ const Dashboard = () => {
     }
   };
 
-  // --- 5. SINCRONIZACIÓN MASIVA (CONCURRENCIA) ---
+  // --- 5. SINCRONIZACIÓN MASIVA ---
   const handleSincronizarMasivo = async () => {
     const result = await Swal.fire({
       title: '¿Sincronización Masiva?',
@@ -164,18 +151,16 @@ const Dashboard = () => {
 
     if (result.isConfirmed) {
       try {
-        // Llamada al endpoint de Go
         await sincronizarGrupo(selectedMateria);
         
         Swal.fire({ 
           title: '¡Proceso Iniciado!', 
-          text: 'El servidor está trabajando en background. Actualiza la tabla en unos momentos.', 
+          text: 'El servidor está trabajando en background.', 
           icon: 'success',
           background: 'var(--color-bg-card)',
           color: 'var(--color-text-main)'
         });
         
-        // Opcional: Recargar la lista automáticamente
         handleBuscarAlumnos();
 
       } catch (error) {
@@ -187,17 +172,29 @@ const Dashboard = () => {
   // --- 6. SINCRONIZACIÓN INDIVIDUAL ---
   const handleSyncIndividual = async (id) => {
     try {
-      await sincronizarUsuario(id);
+      await sincronizarUsuario(Number(id)); // 🔥 FIX: forzar número
       Swal.fire({
         title: 'Éxito', 
         text: 'Usuario enviado a la cola de sincronización', 
         icon: 'success',
         timer: 1500
       });
-      // Actualizamos solo ese usuario en la tabla visualmente
-      setAlumnos(prev => prev.map(a => a.id === id ? { ...a, moodle_status: 'synced' } : a));
+
+      setAlumnos(prev => prev.map(a => 
+        a.id === id ? { ...a, moodle_status: 'synced' } : a
+      ));
     } catch (error) {
       Swal.fire('Error', 'No se pudo sincronizar el usuario', 'error');
+    }
+  };
+
+  // --- 7. VERIFICAR GRUPO ---
+  const handleVerificar = async () => {
+    try {
+      await sincronizarGrupo(selectedMateria);
+      Swal.fire('OK', 'Verificación enviada al servidor', 'success');
+    } catch {
+      Swal.fire('Error', 'No se pudo verificar el grupo', 'error');
     }
   };
 
@@ -265,7 +262,7 @@ const Dashboard = () => {
                         <span>Acciones de Concurrencia:</span>
                     </div>
                     <div className="flex gap-3">
-                        <Button variant="secondary" onClick={() => Swal.fire('Info', 'Verificando...', 'info')}>Verificar</Button>
+                        <Button variant="secondary" onClick={handleVerificar}>Verificar</Button>
                         <Button variant="success" onClick={handleSincronizarMasivo}>🚀 Crear y Matricular Todo</Button>
                     </div>
                 </div>
