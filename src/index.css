@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* --- MODO DÍA --- */
+    --color-primary: #007ACC;       /* Azul VS Code */
+    --color-primary-hover: #0063a5;
+
+    --color-bg-main: #c1c0c0;       /* Tu gris de fondo */
+    --color-bg-card: #c9c9c9;       /* Tu gris de tarjetas */
+    --color-bg-navbar: #ffffff;     /* <--- NUEVO: Navbar blanca para resaltar */
+    --color-bg-input: #b9b9b9;      /* Inputs blancos */
+    
+    --color-text-main: #1F2937;
+    --color-text-secondary: #4a5e86;
+    --color-border: #a1a1a1;        /* Ajusté el borde para que no sea tan negro (#212121 era muy fuerte) */
+  }
+
+  :root.dark {
+    /* --- MODO NOCHE --- */
+    --color-primary: #25D366;       /* Verde WhatsApp */
+    --color-primary-hover: #1da851;
+    
+    --color-bg-main: #121212;       /* Fondo profundo */
+    --color-bg-card: #212121;       /* Gris elegante */
+    --color-bg-navbar: #1e1e1e;     /* Navbar ligeramente distinta */
+    --color-bg-input: #2C2C2C;      /* Inputs gris oscuro */
+    
+    --color-text-main: #E5E7EB;     
+    --color-text-secondary: #A0A0A0;
+    --color-border: #424242;
+  }
+  
+  body {
+    @apply bg-[var(--color-bg-main)] text-[var(--color-text-main)] transition-colors duration-300 min-h-screen;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
